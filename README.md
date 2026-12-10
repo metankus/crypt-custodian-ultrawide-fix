@@ -1,0 +1,124 @@
+# Crypt Custodian Ultrawide Fix
+
+[![Download](https://img.shields.io/github/v/release/Kejczo/crypt-custodian-ultrawide-fix?label=download&style=flat-square)](https://github.com/Kejczo/crypt-custodian-ultrawide-fix/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Kejczo/crypt-custodian-ultrawide-fix/total?style=flat-square)](https://github.com/Kejczo/crypt-custodian-ultrawide-fix/releases)
+
+An **ultrawide / widescreen fix for Crypt Custodian** on PC. It makes the game fill 21:9 screens (3440x1440) and wider ones without stretching: the camera shows more of each room (Hor+), backgrounds, lighting, darkness and weather cover the full width, the HUD can sit at the screen edges and menus stay in the centered 16:9 area.
+
+**[Download the latest version](https://github.com/Kejczo/crypt-custodian-ultrawide-fix/releases/latest)** (the `.zip` under Assets) and extract it into the game folder. Details below.
+
+## What it does
+
+- Gameplay: the camera is widened to your screen's aspect ratio (Hor+). You see
+  more of the world on the left and right; pixels stay square and sharp.
+  Backgrounds, lighting, darkness and weather effects cover the full width.
+- Gameplay HUD: by default halfway between the screen edges and its original
+  position. Can be moved to the edges or kept in the original position - see
+  CONFIGURATION.
+- Menus (pause, options, map, shrine, equip), dialogue boxes and popups
+  stay in the centered 16:9 area, like in the original game. Speech bubbles
+  follow the characters over the whole width of the screen.
+- Screen fades, transitions, flashes, the vignette and the pause menu
+  background cover the full width.
+- The title screen, intro, story cutscenes, endings, credits and the Boss Rush
+  menu stay 16:9 with black bars, because their art is made for 16:9.
+- Switching between fullscreen and a window in the options is handled.
+
+The mod only does something when the game window is wider than 16:9. On a 16:9
+or 16:10 screen, or in a window (the game keeps its window 16:9), the game
+looks exactly like the original. It costs less than 0.1 ms per frame; the game
+keeps its 60 FPS.
+
+## Installation
+
+1. Open the game folder: in Steam, right-click Crypt Custodian >
+   Manage > Browse local files.
+   (Usually C:\Program Files (x86)\Steam\steamapps\common\Crypt Custodian)
+2. Copy version.dll and ultrawide.ini into that folder, next to
+   CryptCustodian.exe.
+3. Start the game, play in fullscreen (Options > Graphics Options >
+   Fullscreen ON) and set Resolution to the 16:9 resolution that has the same
+   height as your monitor:
+
+```
+Monitor        In-game resolution    You get
+3440x1440      2560x1440             3440x1440 (native)
+2560x1080      1920x1080             2560x1080 (native)
+```
+
+The game only lists 16:9 resolutions. The mod keeps the height of the one you pick and fills the extra width automatically. A height that matches the monitor gives sharp, unscaled pixels; a lower one also works, it is just scaled up and a little softer.
+
+## Configuration (ultrawide.ini)
+
+```
+[Ultrawide]
+Enabled=1        1 = mod on, 0 = mod off
+Hud=between      between = halfway between the edges and the center (default)
+                 edges   = HUD at the screen edges
+                 center  = HUD in the centered 16:9 area (original position)
+HudAspect=0      Width of the area the HUD spreads over with Hud=edges, as an
+                 aspect ratio, e.g. 21:9, 2.0 or 16:10. 0 = the whole screen.
+                 Useful on very wide screens to keep the HUD closer to the
+                 center. Hud=between moves the HUD half of that distance.
+```
+
+```
+[Debug]
+Log=1            1 = write a short ultrawide_log.txt into the game folder
+```
+
+Hud and HudAspect can be changed while the game is running: save the file and
+the HUD moves within about two seconds. Enabled and Log need a restart.
+The ini file is optional; without it the values above are used. Comments in
+the file must be on their own lines (starting with ;), not after a value.
+
+## Uninstall
+
+Delete version.dll, ultrawide.ini and ultrawide_log.txt from the game folder.
+The mod does not modify any game files or saves, so it can be added or removed
+at any time.
+
+## Compatibility
+
+- Made for the Steam version of Crypt Custodian (Windows, Steam build
+  15827622, version 1.00200). Other versions are untested.
+- Tested at 3440x1440 in fullscreen, in a 16:9 window and switching between
+  them in the options. Other resolutions and aspect ratios use the same code
+  but are untested.
+- Do not combine it with another mod that also uses a version.dll file.
+- Linux / Steam Deck (Proton), untested: Proton needs a DLL override. Set the
+  game's launch options to:
+   ```
+   WINEDLLOVERRIDES="version=n,b" %command%
+   ```
+- If a game update changes the executable, the parts of the mod that patch the
+  game's code directly (speech bubble limits, 16:9 cutscene detection) switch
+  themselves off safely and the log says "NOT found". Everything else keeps
+  working.
+
+## FAQ
+
+**My antivirus complains about version.dll.**
+
+The mod is a proxy DLL that the game loads instead of the Windows
+version.dll. It forwards everything to the real one and changes the game's
+rendering in memory. Heuristic scanners sometimes flag this technique. The full source code is in this repository.
+
+**Something looks wrong.**
+
+Please report it with a screenshot, your monitor resolution, the in-game
+resolution and the ultrawide_log.txt file from the game folder.
+
+## How it works
+
+version.dll is a proxy of the Windows system library. When the game starts it
+redirects a few GameMaker built-in functions in memory: the camera size and
+projection, the application surface, the GUI layer and some draw functions.
+Rooms without a camera (menus, cutscenes) get the original 16:9 picture. The
+game files on disk are never changed.
+
+The source code can be built with Visual Studio 2022 (C++ x64 build tools) by
+running build.bat; the result is build\version.dll.
+
+## More mods
+
+Other ultrawide fixes and mods: [Kejczo/Mods](https://github.com/Kejczo/Mods).
