@@ -1,10 +1,10 @@
 # Crypt Custodian Ultrawide Fix
 
-[![Download](https://img.shields.io/github/v/release/Kejczo/crypt-custodian-ultrawide-fix?label=download&style=flat-square)](https://github.com/Kejczo/crypt-custodian-ultrawide-fix/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Kejczo/crypt-custodian-ultrawide-fix/total?style=flat-square)](https://github.com/Kejczo/crypt-custodian-ultrawide-fix/releases)
+[![Download](https://img.shields.io/github/v/release/metankus/crypt-custodian-ultrawide-fix?label=download&style=flat-square)](https://github.com/metankus/crypt-custodian-ultrawide-fix/releases/latest) [![Downloads](https://img.shields.io/github/downloads/metankus/crypt-custodian-ultrawide-fix/total?style=flat-square)](https://github.com/metankus/crypt-custodian-ultrawide-fix/releases)
 
 An **ultrawide / widescreen fix for Crypt Custodian** on PC. It makes the game fill 21:9 screens (3440x1440) and wider ones without stretching: the camera shows more of each room (Hor+), backgrounds, lighting, darkness and weather cover the full width, the HUD can sit at the screen edges and menus stay in the centered 16:9 area.
 
-**[Download the latest version](https://github.com/Kejczo/crypt-custodian-ultrawide-fix/releases/latest)** (the `.zip` under Assets) and extract it into the game folder. Details below.
+**[Download the latest version](https://github.com/metankus/crypt-custodian-ultrawide-fix/releases/latest)** (the `.zip` under Assets) and extract it into the game folder. Details below.
 
 ## What it does
 
@@ -121,4 +121,4 @@ running build.bat; the result is build\version.dll.
 
 ## More mods
 
-Other ultrawide fixes and mods: [Kejczo/Mods](https://github.com/Kejczo/Mods).
+Other ultrawide fixes and mods: [metankus/Mods](https://github.com/metankus/Mods).
