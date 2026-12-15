@@ -2,7 +2,7 @@
 #include <string>
 #include <windows.h>
 
-#define UW_VERSION "1.0.0"
+#define UW_VERSION "1.1.0"
 
 struct Config {
     bool enabled = true;
@@ -17,6 +17,9 @@ extern Config g_cfg;
 const char* HudModeName();
 void ConfigPoll();
 std::string IniDebugString(const wchar_t* key);   // [Debug] key, "" if missing
+bool SimHas(const char* token);                  // [Debug] Simulate= list contains token
+void CrashFilterRearm();                         // main.cpp: crash dump filter back on top
+void UwExitSummary();                            // ultrawide.cpp: summary line at exit
 
 // ultrawide.cpp
 extern bool g_active;       // window wider than 16:9 and the mod enabled

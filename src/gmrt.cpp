@@ -21,6 +21,7 @@
 Module g_mod;
 std::vector<Hook*> g_hooks;
 bool g_logCalls = false;
+bool (*g_simMiss)(const char* name) = nullptr;
 bool g_stats = false;
 void (*g_onRuntimeReady)() = nullptr;
 
@@ -222,6 +223,7 @@ static void InstallTable() {
     int ok = 0, slot = 0;
     LogLine("builtin table: %d entries", TableCount());
     for (Hook* h : g_hooks) {
+        if (g_simMiss && g_simMiss(h->name)) { LogLine("NOT resolved: %s (Simulate=miss)", h->name); continue; }
         h->id = h->yyvar ? *(int*)(h->yyvar + 8) : FindTableId(h->name);
         if (h->id < 0 || h->id >= kMaxIds || !table) { LogLine("NOT resolved: %s (id %d)", h->name, h->id); continue; }
         FuncEntry* e = &table[h->id];

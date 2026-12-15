@@ -11,6 +11,7 @@
 #include "log.h"
 #include <windows.h>
 #include <cmath>
+#include <string>
 
 static const double k169 = 16.0 / 9.0;
 
@@ -193,11 +194,47 @@ static void ApplySurface() {
     LogLine("application surface %gx%g (game asked %gx%g)", w, h, g_reqW, g_reqH);
 }
 
+// Per-frame parts, each isolated: an exception (another game build, a state nobody tested) is
+// logged and the part is switched off after 3 faults within 600 ticks; the rest keeps running.
+enum Part { P_ASPECT, P_SCALE, P_SURFACE, P_GUI, P_CONFIG, P_DEBUG, P_COUNT };
+static const char* const kPartNames[P_COUNT] = { "aspect", "scale", "surface", "gui", "config", "debug" };
+static int g_partFaults[P_COUNT];
+static unsigned g_partFirstFault[P_COUNT];
+static bool g_partOff[P_COUNT];
+static bool g_partSim[P_COUNT];
+static unsigned g_ticks = 0;
+static double g_tickMsSum = 0, g_tickMsMax = 0;
+
+static void PartFault(int p, unsigned code) {
+    if (g_ticks - g_partFirstFault[p] > 600) { g_partFirstFault[p] = g_ticks; g_partFaults[p] = 0; }
+    g_partFaults[p]++;
+    LogLine("[fault] part %s: exception %08X (%d in this window)", kPartNames[p], code, g_partFaults[p]);
+    if (g_partFaults[p] >= 3) { g_partOff[p] = true; LogLine("[fault] part %s switched off", kPartNames[p]); }
+}
+
+static void RunPart(int p, void (*fn)()) {
+    if (g_partOff[p]) return;
+    unsigned code = 0;
+    __try {
+        if (g_partSim[p]) RaiseException(0xE0000001, 0, 0, nullptr);
+        fn();
+    } __except (code = GetExceptionCode(), EXCEPTION_EXECUTE_HANDLER) {
+        PartFault(p, code);
+    }
+}
+
+static void DebugKeysPart() { GuiDebugKeys(); }
+
 static void Tick() {
-    UpdateAspect();
-    ApplyScale();
-    ApplySurface();
-    GuiApply();
+    long long t0 = QpcNow();
+    RunPart(P_ASPECT, UpdateAspect);
+    RunPart(P_SCALE, ApplyScale);
+    RunPart(P_SURFACE, ApplySurface);
+    RunPart(P_GUI, GuiApply);
+    double ms = QpcMs(QpcNow() - t0);
+    g_ticks++;
+    g_tickMsSum += ms;
+    if (ms > g_tickMsMax) g_tickMsMax = ms;
 }
 
 // Per-frame work, at most every 4 ms (called from frequent hooks in every room).
@@ -206,9 +243,54 @@ void UwTick() {
     long long now = QpcNow();
     if (last && QpcMs(now - last) < 4.0) return;
     last = now;
+    // The runner (or Steam) installs its own crash filter after our init; re-arm ours every ~2 s,
+    // not only on room starts (2026-12-15: a crash during the view-less intro left no dump).
+    static long long lastArm = 0;
+    if (!lastArm || QpcMs(now - lastArm) > 2000.0) { lastArm = now; CrashFilterRearm(); }
     Tick();
-    ConfigPoll();
-    if (g_cfg.debug) GuiDebugKeys();
+    RunPart(P_CONFIG, ConfigPoll);
+    if (g_cfg.debug) RunPart(P_DEBUG, DebugKeysPart);
+}
+
+// Camera view per room in the log (mod-vs-vanilla diffs, zoom options), and a warning when the
+// view is wider than the room (camera clamp inverted: the area past the room edge would show).
+typedef bool (*TGetter)(void* self, int index, RValue* out);
+static TGetter g_roomWidthGetter, g_roomGetter;
+static int g_roomsSeen = 0, g_narrowRooms = 0;
+static void CamCheck(double w, double h) {
+    if (!g_roomWidthGetter || !g_roomGetter) return;
+    RValue rw = rv_real(0), rm = rv_real(-1);
+    g_roomWidthGetter(nullptr, (int)0x80000000, &rw);
+    g_roomGetter(nullptr, (int)0x80000000, &rm);
+    double roomW = rv_num(rw), room = rv_num(rm);
+    static double lastRoom = -1, lastW = -1, lastH = -1;
+    static DWORD lastLog = 0;
+    static bool warned = false;
+    bool newRoom = room != lastRoom;
+    if (newRoom) { lastRoom = room; warned = false; g_roomsSeen++; CrashFilterRearm(); }
+    bool changed = fabs(w - lastW) > 0.5 || fabs(h - lastH) > 0.5;
+    DWORD now = GetTickCount();
+    if (newRoom || (changed && g_cfg.debug && now - lastLog > 250)) {
+        // Debug: the loaded save slot on each room start (global.savefilenum), so test scripts can refuse a
+        // wrong slot before the game writes it (2026-12-15: the menu's remembered slot loaded the user's save).
+        static int slotId = VarId("savefilenum");
+        if (newRoom && g_cfg.debug && slotId >= 0)
+            LogLine("cam room %g w %g: view %.0fx%.0f (room start) save slot %g", room, roomW, w, h, GlobalNum(slotId, -1));
+        else
+            LogLine("cam room %g w %g: view %.0fx%.0f%s", room, roomW, w, h, newRoom ? " (room start)" : "");
+        lastW = w; lastH = h; lastLog = now;
+    }
+    if (!warned && roomW > 0 && w > roomW + 1) {
+        warned = true; g_narrowRooms++;
+        LogLine("ANOM cam room %g: view %.0f wider than the room (%g) - clamp inverted", room, w, roomW);
+    }
+}
+
+void UwExitSummary() {
+    LogLine("exit: %u ticks, mod tick avg %.4f ms max %.3f ms, rooms %d, narrow-view rooms %d, parts off: %s%s%s%s%s%s",
+        g_ticks, g_ticks ? g_tickMsSum / g_ticks : 0.0, g_tickMsMax, g_roomsSeen, g_narrowRooms,
+        g_partOff[0] ? "aspect " : "", g_partOff[1] ? "scale " : "", g_partOff[2] ? "surface " : "",
+        g_partOff[3] ? "gui " : "", g_partOff[4] ? "config " : "", g_partOff[5] ? "debug" : "");
 }
 
 // surface_resize(application_surface, w, h)
@@ -241,6 +323,7 @@ static void H_CamViewSize(RValue* r, void* self, void* other, int argc, RValue* 
     if (g_active && argc >= 3 && rv_is_number(args[2])) {
         double h = rv_num(args[2]);
         rv_set_real(args[1], h * g_T);
+        CamCheck(h * g_T, h);
         // oCamera's own width variables (used by its room-edge clamps)
         if (self && vViewwidth >= 0) {
             RValue* vw = InstVar(self, vViewwidth);
@@ -319,6 +402,10 @@ void UltrawideRegister() {
 }
 
 void UltrawideReady() {
+    for (int p = 0; p < P_COUNT; p++) g_partSim[p] = SimHas((std::string("fault:") + kPartNames[p]).c_str());
+    g_roomWidthGetter = (TGetter)FindVarGetter("room_width");
+    g_roomGetter = (TGetter)FindVarGetter("room");
+    if (!g_roomWidthGetter || !g_roomGetter) LogLine("NOT found: room / room_width getters (cam lines off)");
     FindViewEnabled();
     FindAppSurface();
     vResW = VarId("res_width"); vResH = VarId("res_height");

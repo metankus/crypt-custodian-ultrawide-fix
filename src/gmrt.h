@@ -70,6 +70,7 @@ std::string FormatRV(const RValue& v);
 std::string FormatArgs(int argc, const RValue* args);
 extern std::vector<Hook*> g_hooks;
 extern bool g_logCalls;
+extern bool (*g_simMiss)(const char* name);   // [Debug] Simulate=miss:<builtin>: treat as missing
 
 // Detour a function by address: the first `steal` bytes must be whole, position-independent
 // instructions matching `sigHex` ("??" = any byte). Returns a trampoline to the original or

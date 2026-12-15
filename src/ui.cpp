@@ -421,6 +421,49 @@ static double HudDx(const Caller& c, double l, double r) {
 }
 
 // ---------------------------------------------------------------------------------------
+// Parked GUI (checklist row 4): menus and pop-ups may park or slide their parts in from beyond
+// the 16:9 edges - hidden by the screen edge in the original, visible on the extra sides here.
+// A draw lying fully outside the 16:9 GUI area is skipped, except for the HUD and objects that
+// place their GUI from their own world position (speech bubbles, shop/map pop-ups, pointers: they
+// may legitimately stand on the sides; static list = GUI draw events reading x, 2026-12-15 sweep).
+static const char* const kNetExempt[] = {
+    "o_Game_Control", "o_boss_rush_menu", "o_kendra_boomerang", "o_map_popp", "o_rat_shop", "oNumberofItems",
+    "oTextBox", "o_confirm_buy", "o_equip_backup", "o_shop", "o_shrine_select", "o_text_choice",
+};
+static int g_netSkipped = 0;
+
+static bool NetObjectExempt(const char* fn) {
+    if (!fn || strncmp(fn, "Object_", 7) != 0) return true;   // unknown caller: leave it alone
+    const char* obj = fn + 7;
+    for (const char* e : kNetExempt) if (!strncmp(obj, e, strlen(e))) return true;
+    return false;
+}
+
+static bool ParkedOff(void* ra, const Caller& c, double l, double r, int spr, const char* kind) {
+    if (c.gameControl || g_gui.margin < 1 || g_textDepth > 0) return false;
+    if (r > 0.5 && l < g_gui.reqW - 0.5) return false;                                // touches the 16:9 area
+    if (r < -g_gui.margin - 2 || l > g_gui.reqW + g_gui.margin + 2) return false;     // off the window anyway
+    static std::unordered_map<void*, bool> exempt;   // per call site (scripts: per first event on the stack)
+    bool ex;
+    if (!c.script) {
+        auto it = exempt.find(ra);
+        if (it != exempt.end()) ex = it->second;
+        else ex = exempt[ra] = NetObjectExempt(c.name);
+    } else {
+        ex = NetObjectExempt(GmlObjectEventOnStack(3));
+    }
+    if (ex) return false;
+    g_netSkipped++;
+    static std::unordered_set<std::string> seen;
+    char key[200];
+    snprintf(key, sizeof key, "%s|%s|%d", c.name, kind, spr);
+    if (seen.size() < 200 && seen.insert(key).second)
+        LogLine("[net] skipped %s %s spr %d (%s) at x %.0f..%.0f - outside the 16:9 GUI", c.name, kind, spr,
+            spr >= 0 ? Spr(spr).name.c_str() : "-", l, r);
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------
 // Draw fast paths (YYC calls them directly, not through the builtin table)
 
 typedef void (*FnRect)(float x1, float y1, float x2, float y2, bool outline);
@@ -440,6 +483,7 @@ static void D_Rect(float x1, float y1, float x2, float y2, bool outline) {
             float m = (float)g_gui.margin + 2;
             if (x1 <= x2) { x1 -= m; x2 += m; } else { x2 -= m; x1 += m; }
         } else {
+            if (ParkedOff(ra, c, l, r, -1, "rect")) return;
             float dx = (float)HudDx(c, l, r);
             x1 += dx; x2 += dx;
         }
@@ -466,6 +510,7 @@ static void D_SprExt(void* self, int spr, float sub, float x, float y, float xs,
             x = (float)(cx + (x - cx) * k);
             xs = (float)(xs * k);
         } else {
+            if (ParkedOff(ra, c, l, r, spr, "spr_ext")) return;
             x += (float)HudDx(c, l, r);
         }
     }
@@ -485,6 +530,7 @@ static void D_Spr(void* self, int spr, float sub, float x, float y) {
         const SprInfo& s = Spr(spr);
         double l = x - s.xo, r = l + s.w;
         HudLog("spr", ra, spr, "at %g,%g -> x %g..%g", x, y, l, r);
+        if (ParkedOff(ra, c, l, r, spr, "spr")) return;
         x += (float)HudDx(c, l, r);
     }
     oSpr(self, spr, sub, x, y);
@@ -501,6 +547,7 @@ static void D_SprPart(void* self, int spr, int sub, float left, float top, float
         const Caller& c = CallerOf(ra);
         if (c.gameControl) TrackPause(self);
         HudLog("spr_part", ra, spr, "part %g,%g %gx%g at %g,%g", left, top, w, h, x, y);
+        if (ParkedOff(ra, c, x, x + w, spr, "spr_part")) return;
         x += (float)HudDx(c, x, x + w);
     }
     oSprPart(self, spr, sub, left, top, w, h, x, y);
@@ -612,6 +659,7 @@ static void StretchedCommon(Hook* h, RValue* r, void* self, void* other, int arg
             rv_set_real(args[2], w >= 0 ? x - m : x + m);
             rv_set_real(args[4], w >= 0 ? w + 2 * m : w - 2 * m);
         } else {
+            if (ParkedOff(ra, CallerAt(ra), l, rr, spr, h->name)) return;
             AddX(args[2], HudDx(CallerAt(ra), l, rr));
         }
     }
@@ -635,6 +683,7 @@ static void RectCommon(Hook* h, RValue* r, void* self, void* other, int argc, RV
             if (x1 <= x2) { x1 -= m; x2 += m; } else { x2 -= m; x1 += m; }
             rv_set_real(args[0], x1); rv_set_real(args[2], x2);
         } else {
+            if (ParkedOff(ra, CallerAt(ra), l, rr, -1, h->name)) return;
             double dx = HudDx(CallerAt(ra), l, rr);
             AddX(args[0], dx); AddX(args[2], dx);
         }
@@ -703,6 +752,7 @@ static void PartCommon(Hook* h, RValue* r, void* self, void* other, int argc, RV
         HudLog(h->name, ra, (int)rv_num(args[0]), "(%s)", FormatArgs(argc, args).c_str());
         double x = rv_num(args[6]), w = rv_num(args[4]) * rv_num(args[8]);
         double l = w >= 0 ? x : x + w, rr = w >= 0 ? x + w : x;
+        if (ParkedOff(ra, CallerAt(ra), l, rr, (int)rv_num(args[0]), h->name)) return;
         AddX(args[6], HudDx(CallerAt(ra), l, rr));
     }
     CallOrig(h, r, self, other, argc, args);
@@ -911,12 +961,42 @@ static void DebugRoom(int step) {
     LogLine("debug: room_goto %s (%d)", list[cur].c_str(), idx);
 }
 
+// Debug: F5 = player death for the death screen: global [Debug] Kill= (default player_health) -> 0.
+static void DebugKill() {
+    auto list = DebugList(L"Kill", { "player_health" });
+    for (auto& n : list) {
+        int id = VarId(n.c_str());
+        RValue* v = GlobalVar(id);
+        if (!v || !rv_is_number(*v)) continue;
+        LogLine("debug: global %s %g -> 0", n.c_str(), rv_num(*v));
+        rv_set_real(*v, 0);
+        return;
+    }
+    LogLine("debug: no Kill variable found");
+}
+
+// Debug: F4 = next Camera Zoom option ([Debug] Zoom=0,1,2,3 option indexes) through the game's own
+// gml_Script_change_zoom, as the options menu does; the cam lines show the resulting view.
+static void DebugZoom() {
+    static int cur = -1;
+    auto list = DebugList(L"Zoom", { "0", "1", "2", "3", "4" });
+    auto f = (RValue * (*)(void*, void*, RValue*, int, RValue**))GmlFuncAddr("Script_change_zoom");
+    if (!f || list.empty() || !g_gameControl) { LogLine("debug: change_zoom not callable"); return; }
+    cur = (cur + 1) % (int)list.size();
+    RValue res = rv_real(0), arg = rv_real(atof(list[cur].c_str()));
+    RValue* args[1] = { &arg };
+    f(g_gameControl, g_gameControl, &res, 1, args);
+    LogLine("debug: change_zoom(%s) -> zoom_set %g", list[cur].c_str(), GlobalNum(VarId("zoom_set"), -1));
+}
+
 // The keys go through the game window's procedure (the game's main thread, between frames), so
 // they also work in rooms where nothing passes the draw hooks.
 static WNDPROC g_prevWndProc = nullptr;
 static LRESULT CALLBACK DebugWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && !(lp & (1 << 30))) {   // first press, not auto-repeat (F10 is a "system" key)
         switch (wp) {
+        case VK_F4: DebugZoom(); break;
+        case VK_F5: DebugKill(); break;
         case VK_F6: DebugNear(); break;
         case VK_F7: DebugRoom(-1); break;
         case VK_F8: DebugRoom(1); break;
@@ -932,7 +1012,7 @@ void GuiDebugKeys() {
     HWND w = GameWindow();
     if (!w) return;
     g_prevWndProc = (WNDPROC)SetWindowLongPtrW(w, GWLP_WNDPROC, (LONG_PTR)DebugWndProc);
-    LogLine("debug keys: F6 near object, F7/F8 room, F9 spawn, F10 destroy spawned");
+    LogLine("debug keys: F4 zoom option, F5 kill, F6 near object, F7/F8 room, F9 spawn, F10 destroy spawned");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -978,22 +1058,28 @@ void GuiRegister() {
     if (!g_evType || !g_evNum) LogLine("NOT found: current event globals - GUI fills/HUD stay as they are");
 
     uint8_t* b = g_mod.base;
+    // Fast paths (YYC calls these runner functions directly). The addresses are this build's; each is
+    // byte-checked first (another build: "NOT hooked", that part stays vanilla).
+    bool fast = !SimHas("miss:fastpaths") && g_mod.textSize > 0x1480000;
+    if (!fast) LogLine("NOT hooked: draw fast paths (Simulate=miss:fastpaths or other build)");
     // surface_set_target fast path: mov edx,ecx; xor ecx,ecx; jmp rel32; int3 x7
-    uint8_t* sst = b + 0x147F3C0;
-    if (!memcmp(sst, "\x8B\xD1\x33\xC9\xE9", 5)) {
+    uint8_t* sst = fast ? b + 0x147F3C0 : nullptr;
+    if (sst && !memcmp(sst, "\x8B\xD1\x33\xC9\xE9", 5)) {
         g_setTarget = (FnSetTarget)(sst + 9 + *(int32_t*)(sst + 5));
         if (!PatchJump(sst, "8B D1 33 C9 E9 ?? ?? ?? ?? CC CC CC CC CC CC CC", 16, (void*)D_SetTargetFast, "surface_set_target")) g_setTarget = nullptr;
     } else LogLine("NOT hooked: surface_set_target (bytes differ - other game version?)");
-    oRect = (FnRect)InlineHook(b + 0x145EF30, "48 83 EC 58 0F B6 84 24 80 00 00 00 88 44 24 40", 16, (void*)D_Rect, "draw_rectangle");
-    oSprExt = (FnSprExt)InlineHook(b + 0x147F120, "48 89 5C 24 10 57 48 83 EC 70 0F 29 74 24 60", 15, (void*)D_SprExt, "draw_sprite_ext");
-    oSpr = (FnSpr)InlineHook(b + 0x147F0A0, "40 53 48 83 EC 40 0F 29 74 24 30 0F 57 C0", 14, (void*)D_Spr, "draw_sprite");
+    if (fast) {
+        oRect = (FnRect)InlineHook(b + 0x145EF30, "48 83 EC 58 0F B6 84 24 80 00 00 00 88 44 24 40", 16, (void*)D_Rect, "draw_rectangle");
+        oSprExt = (FnSprExt)InlineHook(b + 0x147F120, "48 89 5C 24 10 57 48 83 EC 70 0F 29 74 24 60", 15, (void*)D_SprExt, "draw_sprite_ext");
+        oSpr = (FnSpr)InlineHook(b + 0x147F0A0, "40 53 48 83 EC 40 0F 29 74 24 30 0F 57 C0", 14, (void*)D_Spr, "draw_sprite");
+    }
     // YYC script prologue: mov [rsp+10h],rbx; mov [rsp+18h],r8; push rbp; push rsi; push rdi; push r12
     oTextScribble = (FnScript)InlineHook((uint8_t*)GmlFuncAddr("Script_draw_text_scribble"),
         "48 89 5C 24 10 4C 89 44 24 18 55 56 57 41 54", 15, (void*)D_TextScribble, "draw_text_scribble");
     // mov rax,rsp; mov [rax+10h],rdx; push rbp; push rbx; push rsi; push rdi; push r12; push r13
     oBossRushGui = (FnEvent)InlineHook((uint8_t*)GmlFuncAddr("Object_o_boss_rush_menu_Draw_64"),
         "48 8B C4 48 89 50 10 55 53 56 57 41 54 41 55", 15, (void*)D_BossRushGui, "Boss Rush menu GUI");
-    oSprPart = (FnSprPart)InlineHook(b + 0x147F230, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 70", 15, (void*)D_SprPart, "draw_sprite_part");
+    if (fast) oSprPart = (FnSprPart)InlineHook(b + 0x147F230, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 70", 15, (void*)D_SprPart, "draw_sprite_part");
     // on-screen clamps of world-anchored GUI elements (x only; y keeps the game's limits)
     WidenClamps("Object_oTextBox_Draw_64", 300, 1620);          // speech bubbles
     WidenClamps("Object_oNumberofItems_Draw_64", 300, 1620);    // item count bubble

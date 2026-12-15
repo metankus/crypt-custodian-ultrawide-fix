@@ -34,7 +34,7 @@ keeps its 60 FPS.
    Manage > Browse local files.
    (Usually C:\Program Files (x86)\Steam\steamapps\common\Crypt Custodian)
 2. Copy version.dll and ultrawide.ini into that folder, next to
-   CryptCustodian.exe.
+   CryptCustodian.exe. Updating from 1.0.0: overwrite both files.
 3. Start the game, play in fullscreen (Options > Graphics Options >
    Fullscreen ON) and set Resolution to the 16:9 resolution that has the same
    height as your monitor:
@@ -64,6 +64,9 @@ HudAspect=0      Width of the area the HUD spreads over with Hud=edges, as an
 ```
 [Debug]
 Log=1            1 = write a short ultrawide_log.txt into the game folder
+                 (the previous one is kept as ultrawide_log_prev.txt; if the
+                 game folder is read-only, the log goes to
+                 %LOCALAPPDATA%\CryptCustodianUltrawide instead)
 ```
 
 Hud and HudAspect can be changed while the game is running: save the file and
@@ -73,7 +76,8 @@ the file must be on their own lines (starting with ;), not after a value.
 
 ## Uninstall
 
-Delete version.dll, ultrawide.ini and ultrawide_log.txt from the game folder.
+Delete version.dll, ultrawide.ini, ultrawide_log.txt, ultrawide_log_prev.txt
+and ultrawide_crash.dmp (if present) from the game folder.
 The mod does not modify any game files or saves, so it can be added or removed
 at any time.
 
@@ -91,9 +95,18 @@ at any time.
    WINEDLLOVERRIDES="version=n,b" %command%
    ```
 - If a game update changes the executable, the parts of the mod that patch the
-  game's code directly (speech bubble limits, 16:9 cutscene detection) switch
-  themselves off safely and the log says "NOT found". Everything else keeps
-  working.
+  game's code directly (speech bubble limits, 16:9 cutscene detection, fast
+  draw paths) switch themselves off safely and the log says "NOT found" or
+  "NOT hooked". Everything else keeps working.
+- Works next to other mods that use a different DLL name (for example a
+  winmm.dll mod).
+
+## Known issues
+
+- In a window the game always keeps a 16:9 shape, so the mod stays inactive
+  there (original look). Use fullscreen for ultrawide.
+- Changing the monitor resolution while the game runs is not followed
+  completely; restart the game after such a change.
 
 ## FAQ
 
@@ -103,10 +116,11 @@ The mod is a proxy DLL that the game loads instead of the Windows
 version.dll. It forwards everything to the real one and changes the game's
 rendering in memory. Heuristic scanners sometimes flag this technique. The full source code is in this repository.
 
-**Something looks wrong.**
+**Something looks wrong, or the game crashed.**
 
 Please report it with a screenshot, your monitor resolution, the in-game
-resolution and the ultrawide_log.txt file from the game folder.
+resolution and the ultrawide_log.txt file from the game folder (after a
+crash also ultrawide_crash.dmp).
 
 ## How it works
 
@@ -118,6 +132,28 @@ game files on disk are never changed.
 
 The source code can be built with Visual Studio 2022 (C++ x64 build tools) by
 running build.bat; the result is build\version.dll.
+
+## Changes
+
+### 1.1.0
+
+- Fixed: map markers and key/lock icons that lie outside the map area could
+  show in the right and left screen areas of the map screen. Menu and popup
+  elements that the game parks outside the original 16:9 area are now never
+  drawn on the sides.
+- Safer: if a part of the mod fails, only that part switches itself off and
+  the game keeps running; a crash of the game leaves ultrawide_crash.dmp and a
+  log line for bug reports; the mod loads only into CryptCustodian.exe and
+  only once; the log falls back to %LOCALAPPDATA%\CryptCustodianUltrawide when
+  the game folder is read-only.
+- Checked: death screen, shop, pause menu and map, boss and miniboss rooms,
+  the Boss Rush menu, and the Camera Zoom zoom-out values 1.1 to 1.4 in the
+  narrowest rooms.
+- The log now names the camera size per room (more useful bug reports).
+
+### 1.0.0
+
+- First release.
 
 ## More mods
 
