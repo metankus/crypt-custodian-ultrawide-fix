@@ -2,7 +2,7 @@
 #include <string>
 #include <windows.h>
 
-#define UW_VERSION "1.1.0"
+#define UW_VERSION "1.1.1"
 
 struct Config {
     bool enabled = true;
@@ -43,4 +43,5 @@ extern GuiState g_gui;
 void GuiRegister();
 void GuiReady();
 void GuiApply();            // from UwTick
+extern DWORD g_traceUntil;  // [Debug] TraceWorld: trace world draws until this tick (set on room_goto)
 void GuiDebugKeys();        // [Debug] Debug=1 test keys, from UwTick

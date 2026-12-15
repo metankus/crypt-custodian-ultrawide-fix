@@ -34,7 +34,7 @@ keeps its 60 FPS.
    Manage > Browse local files.
    (Usually C:\Program Files (x86)\Steam\steamapps\common\Crypt Custodian)
 2. Copy version.dll and ultrawide.ini into that folder, next to
-   CryptCustodian.exe. Updating from 1.0.0: overwrite both files.
+   CryptCustodian.exe. Updating from 1.0.x or 1.1.0: overwrite both files.
 3. Start the game, play in fullscreen (Options > Graphics Options >
    Fullscreen ON) and set Resolution to the 16:9 resolution that has the same
    height as your monitor:
@@ -134,6 +134,14 @@ The source code can be built with Visual Studio 2022 (C++ x64 build tools) by
 running build.bat; the result is build\version.dll.
 
 ## Changes
+
+### 1.1.1
+
+- Fixed: after a death, the cat's eyes (and its shadow and glow) appeared far
+  to the right of it for about a second while the respawn transition faded
+  out. The same shift hit other sprites during the fade-in after entering a
+  room. Sprites are now shifted only while the game really draws into the
+  widened transition picture.
 
 ### 1.1.0
 

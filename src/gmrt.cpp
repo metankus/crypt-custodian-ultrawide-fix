@@ -85,7 +85,7 @@ uint8_t* FindPattern(const char* sigHex, uint8_t* from, uint8_t* to) {
     if (!ParseSig(sigHex, sig) || sig[0] < 0) return nullptr;
     if (!from) from = g_mod.text;
     if (!to) to = g_mod.text + g_mod.textSize;
-    uint8_t* end = to - sig.size();
+    uint8_t* end = to - sig.size() + 1;   // last start that still fits (was one short, 2026-12-15)
     for (uint8_t* p = from; p < end;) {
         p = (uint8_t*)memchr(p, sig[0], end - p);
         if (!p) return nullptr;

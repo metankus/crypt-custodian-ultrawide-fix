@@ -370,6 +370,7 @@ static void H_RoomGoto(RValue* r, void* self, void* other, int argc, RValue* arg
         RValue n = rv_real(0);
         hRoomGetName->orig(&n, self, other, 1, args);
         LogLine("room -> %s", FormatRV(n).c_str());
+        if (g_cfg.debug) g_traceUntil = GetTickCount() + 6000;
     }
     CallOrig(hRoomGoto, r, self, other, argc, args);
 }

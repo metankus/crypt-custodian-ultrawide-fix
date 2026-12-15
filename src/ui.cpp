@@ -31,6 +31,10 @@ static Hook* hGuiMax;
 static bool g_guiRequested = false;   // the game has set its GUI size
 // Runner's render target stack size (> 0 while drawing into a surface).
 static const int* g_rtDepth = nullptr;
+// Runner's currently bound render targets (4 MRT slots, surface ids), read by its pop function.
+// The runner binds the application surface for world drawing without surface_set_target, so an entry
+// of our own target stack can go stale: it must also be the surface bound now (1.1.1, respawn eyes).
+static const int* g_rtCurrent = nullptr;
 
 // Runner's current event (event_type / event_number built-in variables).
 static const int* g_evType = nullptr;
@@ -68,8 +72,18 @@ static double WideTarget() {
     if (d <= 0) return 0;
     while (g_targetCount > 0 && g_targets[g_targetCount - 1].depth > d) g_targetCount--;
     if (g_targetCount == 0 || g_targets[g_targetCount - 1].depth != d) return 0;
-    auto it = g_wide.find(g_targets[g_targetCount - 1].id);
-    return it != g_wide.end() ? it->second : 0;
+    int id = g_targets[g_targetCount - 1].id;
+    auto it = g_wide.find(id);
+    if (it == g_wide.end()) return 0;
+    if (g_rtCurrent && *g_rtCurrent != id) {   // stale: the runner bound another surface at this depth
+        if (g_cfg.debug) {
+            static int logged = 0;
+            if (logged < 20) { logged++; LogLine("wide target: stale entry surface %d at depth %d, bound %d - not shifted", id, d, *g_rtCurrent); }
+        }
+        g_targetCount--;
+        return 0;
+    }
+    return it->second;
 }
 
 // surface_set_target fast path (YYC calls it directly): mov edx,ecx; xor ecx,ecx; jmp SetTarget
@@ -347,6 +361,24 @@ static void HudLog(const char* kind, void* ra, int spr, const char* fmt, ...) {
     else LogLine("hud %s %s %s", who, kind, buf);
 }
 
+
+// [Debug] TraceWorld=<part of a gml function name>: world draws (also into surfaces) of matching callers,
+// for 6 s after each room_goto (what draws where around a respawn / room start).
+DWORD g_traceUntil = 0;
+static void TraceWorld(void* ra, int spr, float x, float y, const char* kind) {
+    static std::string filt;
+    static bool read = false;
+    if (!read) { filt = IniDebugString(L"TraceWorld"); read = true; LogLine("trace: filter \"%s\", first caller %s", filt.c_str(), CallerOf(ra).name); }
+    if (filt.empty()) return;
+    static unsigned n = 0;
+    if (n >= 4000) return;
+    const char* who = CallerOf(ra).name;
+    if (!strstr(who, filt.c_str())) return;
+    n++;
+    LogLine("trace %s %s %s at %.1f,%.1f target %g", who, kind, Spr(spr).name.c_str(), x, y, WideTarget());
+}
+static inline bool Tracing() { return g_cfg.debug && g_traceUntil && (int)(GetTickCount() - g_traceUntil) < 0; }
+
 // ---------------------------------------------------------------------------------------
 // What happens to one GUI draw
 
@@ -495,6 +527,7 @@ typedef void (*FnSprExt)(void* self, int spr, float sub, float x, float y, float
 static FnSprExt oSprExt;
 static void D_SprExt(void* self, int spr, float sub, float x, float y, float xs, float ys, float rot, int col, float alpha) {
     UwTick();
+    if (Tracing() && !InGui()) TraceWorld(_ReturnAddress(), spr, x, y, "spr_ext");
     if (double w = WideTarget()) {
         x += (float)w;
     } else if (InGui()) {
@@ -521,6 +554,7 @@ typedef void (*FnSpr)(void* self, int spr, float sub, float x, float y);
 static FnSpr oSpr;
 static void D_Spr(void* self, int spr, float sub, float x, float y) {
     UwTick();
+    if (Tracing() && !InGui()) TraceWorld(_ReturnAddress(), spr, x, y, "spr");
     if (double w = WideTarget()) {
         x += (float)w;
     } else if (InGui()) {
@@ -857,12 +891,22 @@ static void DebugCreate(const char* objName) {
     LogLine("debug: created %s (object %d)", objName, obj);
 }
 
+// [Debug] SpawnAtNear=1: F9 puts the new instance on the object F6 last moved the player to (forced hits
+// for the difficulty mod: projectiles that do not place themselves; 2026-12-15).
+static double g_nearX = 0, g_nearY = 0;
+static bool g_nearSet = false;
+static void InstSet(const RValue& inst, const char* var, double v);
+
 static void DebugSpawn() {
     static int cur = -1;
     auto list = DebugList(L"Spawn", { "o_transition", "o_transition_out", "o_transition_palace" });
     if (list.empty()) return;
     cur = (cur + 1) % (int)list.size();
     DebugCreate(list[cur].c_str());
+    if (g_nearSet && !DebugList(L"SpawnAtNear", {}).empty() && rv_num(g_lastSpawn) >= 0) {
+        InstSet(g_lastSpawn, "x", g_nearX); InstSet(g_lastSpawn, "y", g_nearY);
+        LogLine("debug: moved it to %g,%g", g_nearX, g_nearY);
+    }
 }
 
 static void DebugDestroy() {
@@ -918,6 +962,7 @@ static void DebugNear() {
         if (!FindInstance(list[cur].c_str(), target)) continue;
         double x = InstGet(target, "x"), y = InstGet(target, "y");
         double px = InstGet(player, "x"), py = InstGet(player, "y");
+        g_nearX = x; g_nearY = y; g_nearSet = true;
         InstSet(player, "x", x - 140);
         InstSet(player, "y", y + 20);
         LogLine("debug: player %g,%g moved next to %s at %g,%g (now %g,%g)", px, py, list[cur].c_str(), x, y,
@@ -1099,7 +1144,14 @@ static const int* FindTargetStackSize() {
         uint8_t* t = f + i + 5 + *(int32_t*)(f + i + 1);
         if (!g_mod.InText((uintptr_t)t) || memcmp(t, sig, sizeof sig) != 0) continue;
         uint8_t* g = t + 16 + *(int32_t*)(t + 12);
-        if (g_mod.InData((uintptr_t)g)) return (const int*)g;
+        if (!g_mod.InData((uintptr_t)g)) continue;
+        // ... lea rsi,[stack]; imul; lea rcx,[slot 3]; add; lea r9,[slot 0]: the bound targets array
+        if (!memcmp(t + 0x2A, "\x48\x8D\x35", 3) && !memcmp(t + 0x38, "\x48\x8D\x0D", 3) && !memcmp(t + 0x42, "\x4C\x8D\x0D", 3)) {
+            uint8_t* s0 = t + 0x49 + *(int32_t*)(t + 0x45);
+            uint8_t* s3 = t + 0x3F + *(int32_t*)(t + 0x3B);
+            if (g_mod.InData((uintptr_t)s0) && s3 == s0 + 12) g_rtCurrent = (const int*)s0;
+        }
+        return (const int*)g;
     }
     return nullptr;
 }
@@ -1107,6 +1159,7 @@ static const int* FindTargetStackSize() {
 void GuiReady() {
     g_rtDepth = FindTargetStackSize();
     if (!g_rtDepth) LogLine("NOT found: render target stack - GUI fills/HUD stay as they are");
+    else if (!g_rtCurrent || SimHas("miss:rtcurrent")) { g_rtCurrent = nullptr; LogLine("NOT found: bound render target - wide surfaces trust surface_set_target only"); }
     fSprW = FindBuiltin("sprite_get_width");
     fSprH = FindBuiltin("sprite_get_height");
     fSprXo = FindBuiltin("sprite_get_xoffset");
