@@ -107,6 +107,8 @@ at any time.
   there (original look). Use fullscreen for ultrawide.
 - Changing the monitor resolution while the game runs is not followed
   completely; restart the game after such a change.
+- Minor: on the map screen, checkpoint icons in the extra left and right areas
+  stay hidden until you scroll them into the centered 16:9 part of the screen.
 
 ## FAQ
 
