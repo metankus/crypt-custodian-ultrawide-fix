@@ -1,4 +1,5 @@
 // Crypt Custodian ultrawide fix - version.dll proxy entry point.
+#include "fps.h"
 #include "gmrt.h"
 #include "log.h"
 #include "ultrawide.h"
@@ -50,6 +51,7 @@ static void ReadConfig() {
     lstrcatW(g_iniPath, L"ultrawide.ini");
     g_iniTime = IniWriteTime();
     g_cfg.enabled = GetPrivateProfileIntW(L"Ultrawide", L"Enabled", 1, g_iniPath) != 0;
+    g_cfg.fps = (int)GetPrivateProfileIntW(L"Ultrawide", L"Fps", 120, g_iniPath);
     g_cfg.log = GetPrivateProfileIntW(L"Debug", L"Log", 1, g_iniPath) != 0;
     g_cfg.logCalls = GetPrivateProfileIntW(L"Debug", L"LogCalls", 0, g_iniPath) != 0;
     g_cfg.debug = GetPrivateProfileIntW(L"Debug", L"Debug", 0, g_iniPath) != 0;
@@ -83,6 +85,7 @@ static void DebugUnlock() {
 
 static void OnReady() {
     UltrawideReady();
+    FpsInstall();
     DebugUnlock();
 }
 
@@ -208,8 +211,8 @@ static void Init() {
             LogOpen(logPath);
         }
     }
-    LogLine("Crypt Custodian ultrawide fix v" UW_VERSION ", enabled=%d hud=%s hudaspect=%g debug=%d log=%d (ini %ls)",
-        g_cfg.enabled, HudModeName(), g_cfg.hudAspect, g_cfg.debug, g_cfg.log, g_iniPath);
+    LogLine("Crypt Custodian ultrawide fix v" UW_VERSION ", enabled=%d hud=%s hudaspect=%g fps=%d debug=%d log=%d (ini %ls)",
+        g_cfg.enabled, HudModeName(), g_cfg.hudAspect, g_cfg.fps, g_cfg.debug, g_cfg.log, g_iniPath);
     {
         auto* dos = (IMAGE_DOS_HEADER*)GetModuleHandleW(nullptr);
         auto* nt = (IMAGE_NT_HEADERS*)((BYTE*)dos + dos->e_lfanew);
@@ -238,6 +241,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
     } else if (reason == DLL_PROCESS_DETACH) {
         StatsDump();
         UwExitSummary();
+        FpsExitSummary();
         LogClose();
     }
     return TRUE;

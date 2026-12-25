@@ -7,6 +7,7 @@
 // cam_scale2 = T / (16/9), give the application surface the window's aspect and the
 // perspective projection the same aspect.
 #include "ultrawide.h"
+#include "fps.h"
 #include "gmrt.h"
 #include "log.h"
 #include <windows.h>
@@ -239,6 +240,7 @@ static void Tick() {
 
 // Per-frame work, at most every 4 ms (called from frequent hooks in every room).
 void UwTick() {
+    if (g_fpsExtraDraw) return;   // what it sets would be undone with the in-between picture
     static long long last = 0;
     long long now = QpcNow();
     if (last && QpcMs(now - last) < 4.0) return;

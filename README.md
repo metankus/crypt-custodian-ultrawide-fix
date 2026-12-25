@@ -2,7 +2,7 @@
 
 [![Download](https://img.shields.io/github/v/release/metankus/crypt-custodian-ultrawide-fix?label=download&style=flat-square)](https://github.com/metankus/crypt-custodian-ultrawide-fix/releases/latest) [![Downloads](https://img.shields.io/github/downloads/metankus/crypt-custodian-ultrawide-fix/total?style=flat-square)](https://github.com/metankus/crypt-custodian-ultrawide-fix/releases)
 
-An **ultrawide / widescreen fix for Crypt Custodian** on PC. It makes the game fill 21:9 screens (3440x1440) and wider ones without stretching: the camera shows more of each room (Hor+), backgrounds, lighting, darkness and weather cover the full width, the HUD can sit at the screen edges and menus stay in the centered 16:9 area.
+An **ultrawide / widescreen fix for Crypt Custodian** on PC. It makes the game fill 21:9 screens (3440x1440) and wider ones without stretching: the camera shows more of each room (Hor+), backgrounds, lighting, darkness and weather cover the full width, the HUD can sit at the screen edges and menus stay in the centered 16:9 area. It also shows 120 FPS instead of 60 without changing the game speed.
 
 **[Download the latest version](https://github.com/metankus/crypt-custodian-ultrawide-fix/releases/latest)** (the `.zip` under Assets) and extract it into the game folder. Details below.
 
@@ -22,11 +22,14 @@ An **ultrawide / widescreen fix for Crypt Custodian** on PC. It makes the game f
 - The title screen, intro, story cutscenes, endings, credits and the Boss Rush
   menu stay 16:9 with black bars, because their art is made for 16:9.
 - Switching between fullscreen and a window in the options is handled.
+- 120 FPS: the game itself still runs its 60 steps per second, so its speed,
+  jumps and timings are unchanged. Between two steps the mod draws one more
+  picture with everything halfway: characters, camera, backgrounds and HUD.
+  Works on 16:9 screens too. Can be switched off, see CONFIGURATION.
 
-The mod only does something when the game window is wider than 16:9. On a 16:9
-or 16:10 screen, or in a window (the game keeps its window 16:9), the game
-looks exactly like the original. It costs less than 0.1 ms per frame; the game
-keeps its 60 FPS.
+The ultrawide part only does something when the game window is wider than 16:9.
+On a 16:9 or 16:10 screen, or in a window (the game keeps its window 16:9), the
+picture has the original shape.
 
 ## Installation
 
@@ -34,7 +37,7 @@ keeps its 60 FPS.
    Manage > Browse local files.
    (Usually C:\Program Files (x86)\Steam\steamapps\common\Crypt Custodian)
 2. Copy version.dll and ultrawide.ini into that folder, next to
-   CryptCustodian.exe. Updating from 1.0.x or 1.1.0: overwrite both files.
+   CryptCustodian.exe. Updating from an older version: overwrite both files.
 3. Start the game, play in fullscreen (Options > Graphics Options >
    Fullscreen ON) and set Resolution to the 16:9 resolution that has the same
    height as your monitor:
@@ -59,6 +62,9 @@ HudAspect=0      Width of the area the HUD spreads over with Hud=edges, as an
                  aspect ratio, e.g. 21:9, 2.0 or 16:10. 0 = the whole screen.
                  Useful on very wide screens to keep the HUD closer to the
                  center. Hud=between moves the HUD half of that distance.
+Fps=120          120 = 120 pictures per second, 60 = the game's own 60 FPS.
+                 Needs a monitor set to 120 Hz or more; on a slower one, or
+                 when the PC is too slow for it, the game stays at 60.
 ```
 
 ```
@@ -70,7 +76,7 @@ Log=1            1 = write a short ultrawide_log.txt into the game folder
 ```
 
 Hud and HudAspect can be changed while the game is running: save the file and
-the HUD moves within about two seconds. Enabled and Log need a restart.
+the HUD moves within about two seconds. Enabled, Fps and Log need a restart.
 The ini file is optional; without it the values above are used. Comments in
 the file must be on their own lines (starting with ;), not after a value.
 
@@ -95,9 +101,9 @@ at any time.
    WINEDLLOVERRIDES="version=n,b" %command%
    ```
 - If a game update changes the executable, the parts of the mod that patch the
-  game's code directly (speech bubble limits, 16:9 cutscene detection, fast
-  draw paths) switch themselves off safely and the log says "NOT found" or
-  "NOT hooked". Everything else keeps working.
+  game's code directly (120 FPS, speech bubble limits, 16:9 cutscene detection,
+  fast draw paths) switch themselves off safely and the log says "NOT found",
+  "NOT hooked" or "NOT available". Everything else keeps working.
 - Works next to other mods that use a different DLL name (for example a
   winmm.dll mod).
 
@@ -107,8 +113,9 @@ at any time.
   there (original look). Use fullscreen for ultrawide.
 - Changing the monitor resolution while the game runs is not followed
   completely; restart the game after such a change.
-- Minor: on the map screen, checkpoint icons in the extra left and right areas
-  stay hidden until you scroll them into the centered 16:9 part of the screen.
+- 120 FPS: frame-by-frame sprite animations and particles still change 60 times
+  per second. The picture is shown about 8 ms later than without it. The two
+  rooms with a painting you can work on stay at 60 FPS.
 
 ## FAQ
 
@@ -136,6 +143,14 @@ The source code can be built with Visual Studio 2022 (C++ x64 build tools) by
 running build.bat; the result is build\version.dll.
 
 ## Changes
+
+### 1.2.0
+
+- New: 120 pictures per second (Fps=120, on by default). The game's speed is
+  unchanged.
+- Map screen: checkpoint icons are drawn over the whole width of the screen, not
+  only inside the centered 16:9 part. They were hidden by a safety check added
+  in 1.1.0.
 
 ### 1.1.1
 

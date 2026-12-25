@@ -371,7 +371,7 @@ uint8_t* FindVarGetter(const char* name) {
     size_t n = strlen(name) + 1;
     uint8_t* rd = g_mod.rdata;
     for (size_t i = 1; i + n <= g_mod.rdataSize; i++) {
-        if (rd[i - 1] != 0 || memcmp(rd + i, name, n) != 0) continue;
+        if (rd[i] != (uint8_t)name[0] || memcmp(rd + i, name, n) != 0) continue;   // no NUL needed before it (merged string tails, 2026-12-23)
         uintptr_t str = (uintptr_t)(rd + i);
         uint8_t* t = g_mod.text;
         for (size_t k = 20; k + 7 <= g_mod.textSize; k++) {

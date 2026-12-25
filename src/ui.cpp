@@ -10,6 +10,7 @@
 // GUI drawing is recognised by the runner's current event (Draw GUI Begin / GUI / GUI End) and
 // skipped while drawing into a surface.
 #include "ultrawide.h"
+#include "fps.h"
 #include "gmrt.h"
 #include "log.h"
 #include <windows.h>
@@ -459,7 +460,9 @@ static double HudDx(const Caller& c, double l, double r) {
 // place their GUI from their own world position (speech bubbles, shop/map pop-ups, pointers: they
 // may legitimately stand on the sides; static list = GUI draw events reading x, 2026-12-15 sweep).
 static const char* const kNetExempt[] = {
-    "o_Game_Control", "o_boss_rush_menu", "o_kendra_boomerang", "o_map_popp", "o_rat_shop", "oNumberofItems",
+    "o_Game_Control", "o_boss_rush_menu", "o_kendra_boomerang",
+    "o_Map_Draw",   // the map scrolls over the whole window, its icons go with it (1.2.0)
+    "o_map_popp", "o_rat_shop", "oNumberofItems",
     "oTextBox", "o_confirm_buy", "o_equip_backup", "o_shop", "o_shrine_select", "o_text_choice",
 };
 static int g_netSkipped = 0;
@@ -834,6 +837,7 @@ static void H_SprTiledExt(RValue* r, void* s, void* o, int n, RValue* a) { LogOn
 //   F6        move the player next to the next object of [Debug] Near=o_a,o_b present in the room
 //   F9        create the next object of [Debug] Spawn=o_a,o_b (default: the three transitions)
 //   F10       destroy the last object F9 created
+//   F3 / F11  fps.cpp: save the next pictures as .bmp / in-between pictures off and on
 
 static std::vector<std::string> DebugList(const wchar_t* key, std::vector<std::string> def) {
     std::string v = IniDebugString(key);
@@ -972,6 +976,23 @@ static void DebugNear() {
     LogLine("debug: none of the Near objects is in this room");
 }
 
+bool DebugTrack(double out[4]) {
+    static int obj = -2, idZ = -1;
+    static TRoutine fFind = nullptr;
+    if (!g_gameControl) return false;
+    if (obj == -2) {
+        std::string n = IniDebugString(L"Track");
+        obj = n.empty() ? -1 : ObjectIndex(n.c_str());
+        fFind = FindBuiltin("instance_find");
+    }
+    if (obj < 0 || !fFind) return false;
+    RValue args[2] = { rv_real(obj), rv_real(0) }, inst = rv_real(-4);
+    fFind(&inst, g_gameControl, g_gameControl, 2, args);
+    if (rv_num(inst) < 0) return false;
+    out[0] = rv_num(inst); out[1] = InstGet(inst, "x"); out[2] = InstGet(inst, "y"); out[3] = InstGet(inst, "z");
+    return true;
+}
+
 // Debug: F7 / F8 = previous / next room of a test list (room_goto).
 static const std::vector<std::string> kTestRooms = {
     "rm_intro", "rm_credits", "rm_choose_language", "ACutscene_1", "rm_cs2", "rm_endcs0", "rm_endcs1",
@@ -1040,6 +1061,7 @@ static WNDPROC g_prevWndProc = nullptr;
 static LRESULT CALLBACK DebugWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && !(lp & (1 << 30))) {   // first press, not auto-repeat (F10 is a "system" key)
         switch (wp) {
+        case VK_F3: FpsDebugCapture(); break;
         case VK_F4: DebugZoom(); break;
         case VK_F5: DebugKill(); break;
         case VK_F6: DebugNear(); break;
@@ -1047,6 +1069,7 @@ static LRESULT CALLBACK DebugWndProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case VK_F8: DebugRoom(1); break;
         case VK_F9: DebugSpawn(); break;
         case VK_F10: DebugDestroy(); return 0;
+        case VK_F11: FpsDebugToggle(); break;
         }
     }
     return CallWindowProcW(g_prevWndProc, w, msg, wp, lp);
@@ -1057,7 +1080,7 @@ void GuiDebugKeys() {
     HWND w = GameWindow();
     if (!w) return;
     g_prevWndProc = (WNDPROC)SetWindowLongPtrW(w, GWLP_WNDPROC, (LONG_PTR)DebugWndProc);
-    LogLine("debug keys: F4 zoom option, F5 kill, F6 near object, F7/F8 room, F9 spawn, F10 destroy spawned");
+    LogLine("debug keys: F3 save pictures, F4 zoom option, F5 kill, F6 near object, F7/F8 room, F9 spawn, F10 destroy spawned, F11 in-between pictures off/on");
 }
 
 // ---------------------------------------------------------------------------------------
